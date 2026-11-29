@@ -18,12 +18,14 @@ from .state import DialogState, QuestionDecision, Turn
 
 
 class Agent:
-    def __init__(self, cfg: AgentConfig, llm, search: SearchTool, seed: int = 0):
+    def __init__(self, cfg: AgentConfig, llm, search: SearchTool, seed: int = 0, image_path=None):
+        """`image_path(corpus_path) -> local file | None` lets components look at candidate
+        photos (never the target's identity); only the enriched-caption selector uses it."""
         self.cfg = cfg
         self.llm = llm
         self.search = search
         self.generator = build_generator(cfg.generator, seed)
-        self.ranker = build_ranker(cfg.ranker, cfg.reformulator, seed)
+        self.ranker = build_ranker(cfg.ranker, cfg.reformulator, seed, image_path)
         self.reformulator = build_reformulator(cfg.reformulator)
 
     def start(self, caption: str, target_index: int | None = None) -> DialogState:

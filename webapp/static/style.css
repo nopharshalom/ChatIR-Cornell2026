@@ -171,6 +171,7 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; }
                                font: 13px/1 var(--display); padding: 3px 6px; border: 2px solid var(--ink); }
 .context-grid img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
 .context-grid figcaption { padding: 4px 6px; border-top: 2px solid var(--ink); }
+.context-grid .enriched { color: var(--muted); font-style: italic; }
 
 /* ---------------------------------------------------------------- finish */
 dialog { border: var(--border) solid var(--ink); border-radius: 0; box-shadow: 8px 8px 0 var(--ink); padding: 22px; background: #fff; color: var(--text); width: min(460px, 92vw); }

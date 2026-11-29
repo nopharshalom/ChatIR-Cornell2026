@@ -6,6 +6,7 @@ caption whose caption-to-candidates similarity distribution has the lowest entro
 """
 from __future__ import annotations
 
+import numpy as np
 import torch
 
 from ..retrieval import SearchTool
@@ -63,6 +64,37 @@ def select_representatives(img: torch.Tensor, cap: torch.Tensor | None, n_cluste
     return picks
 
 
+def mmr_representatives(pool: torch.Tensor, image_emb: torch.Tensor, count: int = 10,
+                        weight: float = 0.85) -> list[int]:
+    """AgentIR's representatives: maximal marginal relevance over the current pool.
+
+    Port of `history_mmr` in the archived experiment pipeline (run_dialogues.py, arm
+    s3_current_mmr): relevance is 1/(60 + current rank), min-max normalised over the pool;
+    each pick maximises weight*relevance - (1-weight)*max cosine to the images already
+    picked; ties go to the lowest corpus index. `pool` is best-ranked first. Returns corpus
+    indices in pick order.
+    """
+    ranks = torch.arange(1, pool.numel() + 1, dtype=torch.float64)
+    order = torch.argsort(pool)  # corpus ids ascending, as the original iterates them
+    ids = pool[order]
+    relevance = (1.0 / (60.0 + ranks[order.cpu()])).numpy()
+    spread = float(np.ptp(relevance))
+    relevance = (relevance - relevance.min()) / spread if spread > 1e-12 else np.zeros(len(ids))
+    feats = image_emb[ids].float()
+    similarity = (feats @ feats.T).clamp(-1, 1).cpu().numpy()
+    available = np.ones(len(ids), dtype=bool)
+    chosen: list[int] = []
+    for _ in range(min(count, len(ids))):
+        score = relevance.copy()
+        if chosen:
+            score = weight * relevance - (1 - weight) * similarity[:, chosen].max(axis=1)
+        score[~available] = -np.inf
+        pos = int(score.argmax())
+        available[pos] = False
+        chosen.append(pos)
+    return [int(ids[i]) for i in chosen]
+
+
 def candidate_pool(state: DialogState, sims: torch.Tensor, thres_low: int, pool_schedule: str,
                    cum_per_round: int = 200, cum_keep: int = 100) -> torch.Tensor:
     """Corpus indices the questioner's clusters are built from, best-ranked first."""
@@ -82,15 +114,19 @@ def candidate_pool(state: DialogState, sims: torch.Tensor, thres_low: int, pool_
 def related_captions(state: DialogState, search: SearchTool, thres_low: int = 500,
                      n_clusters: int = 10, seed: int = 0, representative: str = "entropy",
                      pool_schedule: str = "shrink", cum_per_round: int = 200,
-                     cum_keep: int = 100) -> tuple[list[str], torch.Tensor]:
+                     cum_keep: int = 100, mmr_weight: float = 0.85,
+                     mmr_count: int = 10) -> tuple[list[str], torch.Tensor]:
     """Returns (representative captions, candidate-pool indices)."""
     idx = search.index
     if idx.caption_emb is None:
         raise ValueError("index has no caption embeddings; rebuild it with `agentir build-index`")
     sims = search.similarity([state.query], purpose="context")[0]
     topk = candidate_pool(state, sims, thres_low, pool_schedule, cum_per_round, cum_keep)
-    picks = select_representatives(idx.image_emb[topk], idx.caption_emb[topk], n_clusters, seed, representative)
-    chosen = [int(topk[i]) for i in picks]
+    if representative == "mmr":
+        chosen = mmr_representatives(topk, idx.image_emb, mmr_count, mmr_weight)
+    else:
+        picks = select_representatives(idx.image_emb[topk], idx.caption_emb[topk], n_clusters, seed, representative)
+        chosen = [int(topk[i]) for i in picks]
     state.scratch["pool_size"] = int(topk.numel())
     if state.oracle_index is not None:
         # Synthetic upper bound: make sure the target's caption is among the shown captions.

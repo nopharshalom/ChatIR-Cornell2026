@@ -61,7 +61,7 @@ def test_image_cache_prefetches_once(tmp_path, monkeypatch):
     import threading
     import time
 
-    from webapp import backends
+    from agentir import images
 
     calls, gate = [], threading.Event()
 
@@ -72,8 +72,8 @@ def test_image_cache_prefetches_once(tmp_path, monkeypatch):
         dest.write_bytes(b"jpg")
         return True
 
-    monkeypatch.setattr(backends, "_fetch_coco", fake_fetch)
-    cache = backends.CocoImageCache(str(tmp_path))
+    monkeypatch.setattr(images, "fetch_coco", fake_fetch)
+    cache = images.CocoImageCache(str(tmp_path))
     rels = [f"unlabeled2017/{i:012d}.jpg" for i in range(3)]
     cache.prefetch(rels + rels)  # duplicates while in flight
     time.sleep(0.1)

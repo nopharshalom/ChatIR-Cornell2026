@@ -1,21 +1,25 @@
-# ChatIR web app: a person in the loop
+# AgentIR web app: a person in the loop
 
 A user-facing demo of interactive text-to-image retrieval. The person replaces the
 simulated user: they describe an image, the agent asks questions, and every answer is
 folded into the next retrieval query by the agent's reformulator, exactly as in
-`agentir run`. Out of the box the agent is the **PlugIR baseline**
-(`configs/experiments/plugir.yaml`).
+`agentir run`. The demo runs **AgentIR**, our best method so far: MMR 0.85 representatives +
+the enriched-caption split selector (`configs/experiments/agentir_mmr85_split.yaml`, a port
+of `scripts/run_caption_split_selector.py`). The **PlugIR baseline**
+(`configs/experiments/plugir.yaml`) is one flag away for comparison.
 
 ## Run it
 
 From the repo root, with `pip install -e ".[serve]"` done:
 
 ```bash
-# PlugIR baseline over the real 50k ChatIR corpus, with the team's Qwen3.5-9B via Ollama
-python -m webapp.server -c configs/base.yaml -c configs/backends/ollama.yaml -c configs/experiments/plugir.yaml
+# AgentIR over the real 50k ChatIR corpus, with the team's Qwen3.5-9B via Ollama
+python -m webapp.server -c configs/base.yaml -c configs/backends/ollama.yaml -c configs/experiments/agentir_mmr85_split.yaml
 
-# Same, on a laptop without a GPU: smaller questioner (ollama pull gemma3:4b), ~1 min per question
-python -m webapp.server -c configs/base.yaml -c configs/backends/ollama_gemma3.yaml -c configs/experiments/plugir.yaml
+# PlugIR baseline: same command with configs/experiments/plugir.yaml
+
+# On a laptop without a GPU: smaller model (ollama pull gemma3:4b); several minutes per question
+python -m webapp.server -c configs/base.yaml -c configs/backends/ollama_gemma3.yaml -c configs/experiments/agentir_mmr85_split.yaml
 
 # Plumbing check only: agentir's synthetic smoke world + mock LLM (made-up images, no models)
 python -m webapp.server --demo
@@ -31,14 +35,15 @@ of re-embedding the images; only the 50k captions get encoded, ~15 min on a CPU:
 ```bash
 agentir build-index -c configs/base.yaml --from-plugir-cache cache/corpus_blip_large.pth
 ```
- The images do **not** need to be downloaded: if
-`data/unlabeled2017/<id>.jpg` is missing locally, the app loads it from
-`images.cocodataset.org`. The "let the AI answer" button (VLM user simulator) does need
-the target image on disk.
+
+The 19 GB image set does **not** need to be downloaded. When a photo is first needed (shown
+to the person, looked at by AgentIR's enrichment step, or answered about by the simulated
+user), the server fetches it from `images.cocodataset.org` into `data/unlabeled2017/` and
+reuses it after that.
 
 ## Share it from Colab (public link, free GPU)
 
-Open [`webapp/ChatIR_WebApp_Colab.ipynb`](https://colab.research.google.com/github/nopharshalom/ChatIR-Cornell2026/blob/feat/interactive-webapp/webapp/ChatIR_WebApp_Colab.ipynb)
+Open [`webapp/AgentIR_WebApp_Colab.ipynb`](https://colab.research.google.com/github/nopharshalom/ChatIR-Cornell2026/blob/main/webapp/AgentIR_WebApp_Colab.ipynb)
 in Colab, pick a T4 GPU, and *Run all*. It builds the index from your `corpus_blip_large.pth`
 (kept on Google Drive), runs `qwen3.5:9b` with Ollama on the GPU, starts the app, and prints a
 `https://….trycloudflare.com` link to share. The link lasts as long as the Colab session; each

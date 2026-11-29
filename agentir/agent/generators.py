@@ -52,7 +52,8 @@ class PlugIRGenerator:
 
         caps, _ = related_captions(state, search, c.thres_low, c.n_clusters, seed=self.seed + state.round,
                                    representative=c.representative, pool_schedule=c.pool_schedule,
-                                   cum_per_round=c.cum_per_round, cum_keep=c.cum_keep)
+                                   cum_per_round=c.cum_per_round, cum_keep=c.cum_keep,
+                                   mmr_weight=c.mmr_weight, mmr_count=c.mmr_count)
         state.scratch["context_captions"] = caps
         cand_text = format_candidates(caps)
 

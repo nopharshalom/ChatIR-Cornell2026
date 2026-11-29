@@ -177,7 +177,9 @@ function showQuestion(p) {
   const ul = $("#alt-list"); ul.innerHTML = "";
   p.candidates.forEach((c) => {
     const b = el("button"); b.type = "button";
-    b.append(el("span", null, c.question), el("span", "score", c.score != null ? `${p.criterion === "min_kl" ? "KL" : "score"} ${c.score.toFixed(4)}` : ""));
+    const label = { min_kl: "KL", caption_split: "split" }[p.criterion] || "score";
+    const tag = p.plugir_choice && c.question === p.plugir_choice && c.question !== p.question ? " · PlugIR's pick" : "";
+    b.append(el("span", null, c.question), el("span", "score", c.score != null ? `${label} ${c.score.toFixed(3)}${tag}` : ""));
     if (c.question === p.question) b.classList.add("chosen");
     b.onclick = () => {
       S.chosen = { question: c.question, source: c.question === p.question ? "agent" : "alternative" };
@@ -188,11 +190,13 @@ function showQuestion(p) {
     ul.append(b);
   });
   $("#alts").classList.toggle("hidden", p.candidates.length < 2);
-  $("#criterion").textContent = p.criterion === "min_kl"
+  $("#criterion").textContent = p.criterion === "caption_split"
+    ? "AgentIR sorts the candidate captions (each enriched with a sentence about its photo) by how they'd answer each question, then keeps the question that splits them best and that the retriever can act on. A tie keeps PlugIR's pick."
+    : p.criterion === "min_kl"
     ? "PlugIR keeps the question whose embedding changes the candidate distribution least (minimum KL)."
     : p.criterion ? `selection: ${p.criterion}` : "";
   const ctx = $("#context"); ctx.innerHTML = "";
-  (p.context || []).forEach((c, k) => { const f = el("figure"); f.dataset.c = `C${k}`; f.style.setProperty("--c", PALETTE[k % PALETTE.length]); const i = el("img"); i.loading = "lazy"; i.src = img(c.path); f.append(i, el("figcaption", null, c.caption)); ctx.append(f); });
+  (p.context || []).forEach((c, k) => { const f = el("figure"); f.dataset.c = `C${k}`; f.style.setProperty("--c", PALETTE[k % PALETTE.length]); const i = el("img"); i.loading = "lazy"; i.src = img(c.path); const cap = el("figcaption", null, c.caption); if (c.enriched) cap.append(el("span", "enriched", " + " + c.enriched)); f.append(i, cap); ctx.append(f); });
   $("#context-wrap").classList.toggle("hidden", !(p.context || []).length);
   $("#answer").value = ""; $("#answer").focus();
 }

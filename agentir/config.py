@@ -90,7 +90,12 @@ class GeneratorConfig(_Base):
     # --- experiment E1: which images the questioner sees (defaults = PlugIR) ---
     # entropy: PlugIR, lowest caption-entropy image per cluster (ignores search rank)
     # rank:    highest-ranked image per cluster (stays on-query)
-    representative: Literal["entropy", "rank"] = "entropy"
+    # mmr:     no clustering; `mmr_count` images picked from the pool by maximal marginal
+    #          relevance (reciprocal current rank vs. max image-image cosine), AgentIR's
+    #          "MMR 0.85" (scripts/run_caption_split_selector.py, s3_current_mmr)
+    representative: Literal["entropy", "rank", "mmr"] = "entropy"
+    mmr_weight: float = 0.85  # relevance weight; 1 - weight penalises similarity to images already picked
+    mmr_count: int = 10
     # shrink: PlugIR, 500 -> 450 -> ... -> 50 candidates; fixed: thres_low every round
     # cumulative: union of the top `cum_per_round` of every round's query, re-ranked by the
     #             current query, top `cum_keep` clustered (meeting Nov 12: history pooling)
@@ -103,7 +108,7 @@ class GeneratorConfig(_Base):
 
 
 class RankerConfig(_Base):
-    kind: Literal["first", "random", "plugir_kl", "answer_divergence"] = "plugir_kl"
+    kind: Literal["first", "random", "plugir_kl", "answer_divergence", "caption_split"] = "plugir_kl"
     # --- PlugIR KL ranker ---
     recall_hitting: int = 10
     thres_low: int = 500
@@ -119,6 +124,14 @@ class RankerConfig(_Base):
     pool_size: int = 1000
     jsd_temperature: float = 0.05  # cosine sims live in ~[0.2, 0.6]; T=1 would make every softmax ~uniform
     answer_temperature: float = 0.7
+    # --- caption-split selector (AgentIR, scripts/run_caption_split_selector.py) ---
+    # Group the questioner's candidate captions by the answer each one supports, score each
+    # question by how many pairs it separates times how consistently the retriever moves
+    # toward each answer group, and keep the best (ties keep PlugIR's min-KL choice).
+    # pixels: each caption gets one extra sentence a VLM writes from that candidate's photo.
+    split_captions: Literal["original", "pixels"] = "pixels"
+    split_max_tokens: int = 210
+    enrich_max_tokens: int = 72
 
 
 class ReformulatorConfig(_Base):
@@ -175,6 +188,7 @@ class RunConfig(_Base):
         # Settings added after runs already existed are left out while at their default, so
         # older run directories keep their fingerprint (and stay resumable/comparable).
         for section, defaults in (("generator", _LATE_GENERATOR_DEFAULTS),
+                                  ("ranker", _LATE_RANKER_DEFAULTS),
                                   ("reformulator", _LATE_REFORMULATOR_DEFAULTS)):
             for k, v in defaults.items():
                 if d["agent"][section].get(k) == v:
@@ -184,7 +198,9 @@ class RunConfig(_Base):
 
 
 _LATE_GENERATOR_DEFAULTS = {"representative": "entropy", "pool_schedule": "shrink",
-                            "cum_per_round": 200, "cum_keep": 100, "oracle_target": False}
+                            "cum_per_round": 200, "cum_keep": 100, "oracle_target": False,
+                            "mmr_weight": 0.85, "mmr_count": 10}
+_LATE_RANKER_DEFAULTS = {"split_captions": "pixels", "split_max_tokens": 210, "enrich_max_tokens": 72}
 _LATE_REFORMULATOR_DEFAULTS = {"anchor_caption": False, "strip_leaks": False}
 
 
