@@ -137,7 +137,8 @@ class AnswerDivergenceRanker:
                                 {"criterion": f"max_{c.divergence}", "paths": details})
 
 
-def build_ranker(cfg: RankerConfig, reformulator_cfg: ReformulatorConfig | None = None, seed: int = 0):
+def build_ranker(cfg: RankerConfig, reformulator_cfg: ReformulatorConfig | None = None, seed: int = 0,
+                 image_path=None):
     if cfg.kind == "first":
         return FirstRanker()
     if cfg.kind == "random":
@@ -146,4 +147,8 @@ def build_ranker(cfg: RankerConfig, reformulator_cfg: ReformulatorConfig | None 
         return PlugIRKLRanker(cfg)
     if cfg.kind == "answer_divergence":
         return AnswerDivergenceRanker(cfg, reformulator_cfg)
+    if cfg.kind == "caption_split":
+        from .caption_split import CaptionSplitRanker
+
+        return CaptionSplitRanker(cfg, image_path)
     raise ValueError(cfg.kind)

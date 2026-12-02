@@ -165,7 +165,7 @@ answers with the LLM, issues one probe search per answer path, and scores the sp
 
 ### 6b. Web demo with a person in the loop
 
-`python -m webapp.server --demo` (offline) or `python -m webapp.server -c configs/base.yaml -c configs/backends/ollama.yaml -c configs/experiments/plugir.yaml`
+`python -m webapp.server --demo` (offline) or `python -m webapp.server -c configs/base.yaml -c configs/backends/ollama.yaml -c configs/experiments/agentir_mmr85_split.yaml`
 starts a browser app where a person answers (or writes) the questions, sees results update
 every round, and has their dialogs logged in PlugIR format. See [`webapp/README.md`](webapp/README.md).
 

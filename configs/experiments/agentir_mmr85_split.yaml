@@ -1,0 +1,16 @@
+# AgentIR, our best method so far: "MMR 0.85 + enriched caption selector".
+# Port of scripts/run_caption_split_selector.py (arm pixel_enriched_captions), built on
+# the s3_current_mmr pipeline:
+#   * questioner evidence: 10 photos picked from the current top-n pool (n = 500, 450, ...)
+#     by MMR, relevance weight 0.85, instead of PlugIR's k-means cluster representatives
+#   * PlugIR still writes and filters 5 candidate questions from those photos' captions
+#   * selector: group the 10 captions (each + one VLM sentence about its photo) by each
+#     question's supported answers; keep the question that splits them best and moves the
+#     retriever consistently; ties keep PlugIR's min-KL choice
+#   * PlugIR reformulation of the dialogue into the next query
+name: agentir-mmr85-split
+agent:
+  generator: {kind: plugir, num_candidates: 5, referring: true, filtering: true, thres_low: 500,
+              representative: mmr, mmr_weight: 0.85, mmr_count: 10}
+  ranker: {kind: caption_split, recall_hitting: 10, thres_low: 500, split_captions: pixels}
+  reformulator: {kind: plugir}

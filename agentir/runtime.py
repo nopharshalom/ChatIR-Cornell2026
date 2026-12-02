@@ -34,7 +34,21 @@ def build_agent(cfg: RunConfig, retriever=None, llm=None):
 
     retriever = retriever or load_retriever(cfg)
     llm = llm or make_llm(cfg.agent.llm)
-    return Agent(cfg.agent, llm, SearchTool(retriever), seed=cfg.seed)
+    return Agent(cfg.agent, llm, SearchTool(retriever), seed=cfg.seed, image_path=corpus_images(cfg))
+
+
+def corpus_images(cfg: RunConfig):
+    """corpus path -> local file, downloading from COCO the first time (no 19 GB image set needed)."""
+    from .images import CocoImageCache
+
+    cache = CocoImageCache(cfg.data.corpus_dir)
+
+    def image_path(rel: str):
+        p = cache.get(rel)
+        return None if p is None else str(p)
+
+    image_path.cache = cache
+    return image_path
 
 
 def build_user_sim(cfg: RunConfig, agent_llm=None):

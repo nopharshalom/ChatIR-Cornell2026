@@ -13,16 +13,11 @@ from __future__ import annotations
 
 import math
 import random
-import threading
-import uuid
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Optional, Protocol
 
 from agentir.agent.state import DialogState
-
-COCO_IMAGE_URL = "http://images.cocodataset.org/{path}"
+from agentir.images import CocoImageCache
 
 
 class InteractiveBackend(Protocol):
@@ -60,8 +55,11 @@ class AgentIRBackend:
     method: Optional[dict] = None
     collage_paths: Optional[list] = None  # decoration images; default: random corpus images
 
+    images: Optional[CocoImageCache] = None  # shared with the agent when it looks at candidate photos
+
     def __post_init__(self):
-        self.images = CocoImageCache(self.corpus_dir or "data")
+        if self.images is None:
+            self.images = CocoImageCache(self.corpus_dir or "data")
 
     def info(self) -> dict[str, Any]:
         return {"backend": self.name, "fingerprint": self.fingerprint, "max_rounds": self.max_rounds,
@@ -85,8 +83,11 @@ class AgentIRBackend:
         dbg = d.debug or {}
         ctx_idx = dbg.get("context_indices")
         ctx_idx = [int(i) for i in ctx_idx.tolist()] if hasattr(ctx_idx, "tolist") else list(ctx_idx or [])
-        context = [{"path": self.retriever.index.paths[i], "caption": c}
-                   for i, c in zip(ctx_idx, dbg.get("context_captions") or [])]
+        enriched = dbg.get("split_captions") or []
+        context = [{"path": self.retriever.index.paths[i], "caption": c,
+                    "enriched": enriched[k][len(c):].strip() if k < len(enriched) and enriched[k].startswith(c)
+                    and enriched[k] != c else None}
+                   for k, (i, c) in enumerate(zip(ctx_idx, dbg.get("context_captions") or []))]
         self.images.prefetch([c["path"] for c in context])
         # Deduplicate candidates for display, keeping each one's best score.
         cands: dict[str, Optional[float]] = {}
@@ -95,6 +96,7 @@ class AgentIRBackend:
             if q and q not in cands:
                 cands[q] = s
         return {"question": d.question.strip(), "criterion": dbg.get("criterion"),
+                "plugir_choice": (dbg.get("ordinary_choice") or "").strip() or None,
                 "candidates": [{"question": q, "score": s} for q, s in cands.items()],
                 "context": context, "cost": {k: int(v) for k, v in (dbg.get("cost") or {}).items()}}
 
@@ -145,75 +147,6 @@ class AgentIRBackend:
         return ("file", p) if p is not None else ("missing", None)
 
 
-class CocoImageCache:
-    """Corpus images on local disk, downloaded from COCO on first use.
-
-    `prefetch` starts downloads in the background (many at once); `get` returns the local
-    file, waiting for an in-flight download of the same image instead of starting another.
-    """
-
-    def __init__(self, root: str, workers: int = 16):
-        self.root = Path(root).resolve()
-        self._pool = ThreadPoolExecutor(workers, thread_name_prefix="coco")
-        self._inflight: dict[str, Any] = {}
-        self._lock = threading.Lock()
-
-    def _local(self, rel: str) -> Optional[Path]:
-        p = (self.root / rel).resolve()
-        return p if self.root in p.parents else None
-
-    def _submit(self, rel: str):
-        p = self._local(rel)
-        if p is None or p.exists() or not rel.startswith("unlabeled2017/"):
-            return None
-        with self._lock:
-            fut = self._inflight.get(rel)
-            if fut is None:
-                fut = self._inflight[rel] = self._pool.submit(self._download, rel, p)
-        return fut
-
-    def _download(self, rel: str, p: Path) -> bool:
-        try:
-            return _fetch_coco(rel, p)
-        finally:
-            with self._lock:
-                self._inflight.pop(rel, None)
-
-    def prefetch(self, rels) -> None:
-        for rel in rels:
-            self._submit(rel)
-
-    def get(self, rel: str, timeout: float = 30) -> Optional[Path]:
-        p = self._local(rel)
-        if p is None:
-            return None
-        fut = self._submit(rel)
-        if fut is not None:
-            try:
-                fut.result(timeout=timeout)
-            except Exception:  # noqa: BLE001 - timeout or network error: report as missing
-                pass
-        return p if p.exists() else None
-
-
-def _fetch_coco(rel: str, dest: Path) -> bool:
-    """Download one corpus image from COCO (hosts without the 19 GB image set, e.g. Colab)."""
-    import urllib.request
-
-    if not rel.startswith("unlabeled2017/") or ".." in rel:
-        return False
-    tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex}.part")  # parallel requests may fetch the same image
-    try:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(COCO_IMAGE_URL.format(path=rel), timeout=20) as r:
-            tmp.write_bytes(r.read())
-        tmp.replace(dest)
-        return True
-    except OSError:
-        tmp.unlink(missing_ok=True)
-        return dest.exists()
-
-
 # ----------------------------------------------------------------------------- builders
 
 def build_agentir_backend(cfg, with_user_sim: bool = True) -> AgentIRBackend:
@@ -223,6 +156,8 @@ def build_agentir_backend(cfg, with_user_sim: bool = True) -> AgentIRBackend:
 
     retriever = load_retriever(cfg)
     agent = build_agent(cfg, retriever=retriever)
+    images = getattr(agent.ranker, "image_path", None)
+    images = getattr(images, "cache", None)
     user_sim = None
     if with_user_sim:
         try:
@@ -236,7 +171,7 @@ def build_agentir_backend(cfg, with_user_sim: bool = True) -> AgentIRBackend:
     a = cfg.agent
     return AgentIRBackend(agent=agent, retriever=retriever, name=cfg.name, fingerprint=cfg.fingerprint(),
                           max_rounds=cfg.eval.max_rounds, samples=samples, user_sim=user_sim,
-                          corpus_dir=cfg.data.corpus_dir,
+                          corpus_dir=cfg.data.corpus_dir, images=images,
                           method={"generator": a.generator.kind, "ranker": a.ranker.kind,
                                   "reformulator": a.reformulator.kind, "llm": a.llm.model,
                                   "retriever": cfg.retriever.model_name})

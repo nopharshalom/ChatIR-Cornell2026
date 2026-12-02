@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChatIR · Interactive Image Retrieval</title>
+<title>AgentIR · Interactive Image Retrieval</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="logo">★</span><span class="display">ChatIR</span><span class="muted">interactive image retrieval</span></div>
+  <div class="brand"><span class="logo">★</span><span class="display">AgentIR</span><span class="muted">interactive image retrieval</span></div>
   <div id="backend" class="chip muted">connecting…</div>
 </header>
 
@@ -77,7 +77,7 @@
         <ol id="turns" class="turns"></ol>
 
         <div id="ask-box" class="ask-box">
-          <div id="thinking" class="thinking hidden"><span class="dot"></span><span class="dot"></span><span class="dot"></span> agent is writing and ranking candidate questions… <span id="elapsed" class="muted"></span><br><span class="muted small">PlugIR makes 10–20 LLM calls per round, so this can take a minute on a laptop.</span></div>
+          <div id="thinking" class="thinking hidden"><span class="dot"></span><span class="dot"></span><span class="dot"></span> agent is writing and ranking candidate questions… <span id="elapsed" class="muted"></span><br><span class="muted small">Each round takes many LLM calls, so this can take a while on a laptop.</span></div>
 
           <div id="question-area" class="hidden">
             <div class="bubble agent"><span class="who">Agent</span><span id="question"></span></div>
@@ -123,7 +123,7 @@
         <div id="grid" class="grid"></div>
         <details id="context-wrap" class="context">
           <summary>What the agent looked at to write its question</summary>
-          <p class="muted small">PlugIR clusters the top candidates and shows the LLM one representative caption per cluster.</p>
+          <p class="muted small">The candidate photos whose captions the agent read before writing its questions.</p>
           <div id="context" class="context-grid"></div>
         </details>
       </section>
