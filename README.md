@@ -1,5 +1,27 @@
 # ChatIR-Cornell2026: AgentIR + PlugIR
 
+**AgentIR finds a photo by talking with you about it.** You describe the image you have in
+mind, the agent asks one question at a time, and every answer reshapes the search over a
+50,000-image corpus. It builds on PlugIR with our best method so far: the questioner reads
+captions of ten varied top results chosen by MMR (λ = 0.85), and a selector picks the
+question whose answers best split those candidates, using captions enriched with details
+from each photo.
+
+![The AgentIR web app in challenge mode. Left: the agent's candidate questions with their selector scores, next to the top results; the target starts at rank 13. Right: after one answer, "a green tiled room", the target is at rank 1.](webapp/docs/agentir-webapp.jpg)
+
+*The AgentIR web app in challenge mode. Left: the agent's five candidate questions with their
+selector scores, beside the current top results; the hidden target starts at rank 13.
+Right: after one answer ("a green tiled room") the target moves to rank 1.*
+
+In the web app a person takes the place of the simulated user. You can answer the agent,
+pick another of its candidate questions, or ask your own; in **challenge mode** the app hides
+a target from the agent and shows its rank after every answer. Every step is visible (the
+candidate questions and scores, the photos the agent read, the rewritten query), and each
+session is logged in PlugIR's dialogue format so human dialogues can be scored like any run.
+Run it for free with a shareable link from
+[`webapp/AgentIR_WebApp_Colab.ipynb`](https://colab.research.google.com/github/nopharshalom/ChatIR-Cornell2026/blob/feat/agentir-webapp/webapp/AgentIR_WebApp_Colab.ipynb),
+or locally; see [`webapp/README.md`](webapp/README.md).
+
 This repo has two parts:
 
 * **`agentir/`**: our system (below). Modular agent, simulated user, retrieval, metrics.
